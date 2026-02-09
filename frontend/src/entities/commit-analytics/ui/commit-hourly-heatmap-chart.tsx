@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useTheme } from "next-themes"
 
 import { useHorizontalDragScroll } from "@/hooks/use-horizontal-drag-scroll"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -46,7 +47,7 @@ const MOBILE_WEEKDAY_LABEL_WIDTH = 38
 const MATRIX_SIDE_GAP = 8
 const MONTH_ROW_HEIGHT = 16
 
-const heatmapPaletteStyles = {
+const lightHeatmapPaletteStyles = {
   "--heatmap-color-0": "#ffffff",
   "--heatmap-color-1": "#0e4429",
   "--heatmap-color-2": "#006d32",
@@ -54,6 +55,16 @@ const heatmapPaletteStyles = {
   "--heatmap-color-4": "#39d353",
   "--heatmap-placeholder": "rgba(148, 163, 184, 0.08)",
   "--heatmap-zero-border": "rgba(148, 163, 184, 0.35)",
+} as React.CSSProperties
+
+const darkHeatmapPaletteStyles = {
+  "--heatmap-color-0": "#161b22",
+  "--heatmap-color-1": "#0e4429",
+  "--heatmap-color-2": "#006d32",
+  "--heatmap-color-3": "#26a641",
+  "--heatmap-color-4": "#39d353",
+  "--heatmap-placeholder": "#0f172a",
+  "--heatmap-zero-border": "#0d1117",
 } as React.CSSProperties
 
 type CommitHourlyHeatmapChartProps = {
@@ -102,9 +113,14 @@ export function CommitHourlyHeatmapChart({
   onRangeChange,
   rangeOptions,
 }: CommitHourlyHeatmapChartProps) {
+  const { resolvedTheme } = useTheme()
   const isMobile = useIsMobile()
   const { scrollRef, dragHandlers } = useHorizontalDragScroll<HTMLDivElement>()
   const mobileDragHandlers = isMobile ? dragHandlers : undefined
+  const heatmapPaletteStyles =
+    resolvedTheme === "dark"
+      ? darkHeatmapPaletteStyles
+      : lightHeatmapPaletteStyles
 
   const { weeks, maxCommits, monthLabels } = React.useMemo(() => {
     if (data.length === 0) {
