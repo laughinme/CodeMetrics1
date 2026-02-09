@@ -37,7 +37,7 @@ from domain.auth.enums.permissions import ADMIN_PERMISSIONS, SystemPermission
 from domain.auth.enums.roles import SystemRole
 from domain.parsing.schemas import BranchModel, CommitModel, GitUser, ProjectModel, RepositoryModel
 
-SEED_VERSION = "2026-02-05"
+SEED_VERSION = "2026-02-09"
 SHORT_MESSAGE_THRESHOLD = 50
 BINARY_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".ico"}
 
@@ -611,17 +611,12 @@ async def seed_database() -> None:
             if role:
                 await user_repo.assign_roles(user, [role])
 
-        # Seed authors
+        # Seed authors (used for commit activity)
+        # Keep this intentionally small and Git-like for predictable demo/testing.
         author_repo = AuthorInterface(session)
         author_specs = [
-            ("Alexey Danilov", "alex@codemetrics.dev", 9),
-            ("Nadia Smirnova", "nadia@codemetrics.dev", 7),
-            ("Maria Ilyina", "maria@codemetrics.dev", 6),
-            ("Ivan Petrov", "ivan@codemetrics.dev", 6),
-            ("Dmitry Volkov", "d.volkov@codemetrics.dev", 5),
-            ("Elena Park", "elena.park@codemetrics.dev", 4),
-            ("Ravi Kumar", "ravi@codemetrics.dev", 3),
-            ("Chen Li", "chen.li@codemetrics.dev", 2),
+            ("luhgeek1", "luhgeek1@users.noreply.github.com", 1),
+            ("laughinmee", "laughinmee@users.noreply.github.com", 1),
         ]
         authors: list[tuple[GitUser, int]] = [
             (GitUser(name=name, email=email), weight)
@@ -647,6 +642,32 @@ async def seed_database() -> None:
 
         start_day = date.today() - timedelta(days=120)
         end_day = date.today()
+
+        # Commit budget across all repos (total commits in the seeded dataset).
+        total_commits = int(os.getenv("SEED_TOTAL_COMMITS", "150"))
+        repo_entries: list[tuple[tuple[str, str], int]] = []  # ((project_name, repo_key), weight)
+        for project_spec in PROJECT_SPECS:
+            for repo_spec in project_spec.repos:
+                weight = int(ACTIVITY_TARGETS.get(repo_spec.activity, 40))
+                repo_entries.append(((project_spec.name, repo_spec.key), weight))
+
+        weights_sum = sum(w for _k, w in repo_entries) or 1
+        raw_alloc: list[tuple[tuple[str, str], int, float]] = []  # key, base, frac
+        base_sum = 0
+        for key, weight in repo_entries:
+            raw = (total_commits * weight) / weights_sum
+            base = int(raw)
+            frac = raw - base
+            raw_alloc.append((key, base, frac))
+            base_sum += base
+
+        remaining = max(0, total_commits - base_sum)
+        raw_alloc.sort(key=lambda x: x[2], reverse=True)
+
+        repo_commit_counts: dict[tuple[str, str], int] = {k: b for k, b, _f in raw_alloc}
+        for idx in range(remaining):
+            k, _b, _f = raw_alloc[idx % len(raw_alloc)]
+            repo_commit_counts[k] = repo_commit_counts.get(k, 0) + 1
 
         for project_index, project_spec in enumerate(PROJECT_SPECS, start=1):
             project_model = ProjectModel(
@@ -689,7 +710,7 @@ async def seed_database() -> None:
                 seed_raw = f"{project_spec.name}:{repo_spec.key}".encode("utf-8")
                 seed_value = int(hashlib.sha1(seed_raw).hexdigest(), 16) % (2**32)
                 repo_rand = random.Random(seed_value)
-                target = ACTIVITY_TARGETS.get(repo_spec.activity, 40)
+                target = repo_commit_counts.get((project_spec.name, repo_spec.key), 0)
                 timestamps = _sample_timestamps(
                     repo_rand,
                     target,
