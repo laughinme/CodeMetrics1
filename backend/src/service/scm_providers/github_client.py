@@ -96,13 +96,18 @@ class GitHubClient:
             "Authorization": f"Bearer {access_token}",
             "X-GitHub-Api-Version": "2022-11-28",
         }
+        self._client = httpx.AsyncClient(
+            timeout=20.0,
+            headers=self._headers,
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        )
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
 
     async def _get(self, url: str, *, params: dict[str, Any] | None = None, accept: str | None = None) -> httpx.Response:
-        headers = dict(self._headers)
-        if accept:
-            headers["Accept"] = accept
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.get(url, headers=headers, params=params)
+        headers = {"Accept": accept} if accept else None
+        resp = await self._client.get(url, headers=headers, params=params)
         if resp.status_code >= 400:
             raise GitHubAPIError(f"GitHub API {url} returned {resp.status_code}: {resp.text[:200]}")
         return resp
@@ -242,6 +247,7 @@ class GitHubClient:
         repo: str,
         *,
         since: datetime | None,
+        sha: str | None = None,
         per_page: int = 100,
         max_pages: int | None = None,
     ) -> list[GitHubCommit]:
@@ -250,6 +256,8 @@ class GitHubClient:
         if since is not None:
             since_utc = since.astimezone(UTC)
             params["since"] = since_utc.isoformat().replace("+00:00", "Z")
+        if sha:
+            params["sha"] = sha
 
         page_count = 0
         async for page in self._paginate_json(

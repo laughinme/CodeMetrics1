@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -28,13 +30,18 @@ from domain.parsing.schemas import (
 )
 
 from service.api_service.diff_parser import parse_diff
-from service.scm_providers.github_client import GitHubClient, GitHubAPIError
+from service.scm_providers.github_client import (
+    GitHubAPIError,
+    GitHubClient,
+    GitHubCommit,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class GitHubSyncService:
     SHORT_MESSAGE_THRESHOLD = 50
+    ISSUE_REF_RE = re.compile(r"(?<![A-Za-z0-9])#(\d+)")
 
     def __init__(
         self,
@@ -42,11 +49,13 @@ class GitHubSyncService:
         uow: UoW,
         *,
         commit_window_days: int = 365,
-        max_commit_pages: int = 50,
+        max_commit_pages: int = 100,
         resync_overlap_seconds: int = 60,
         include_forks: bool = False,
+        all_branches: bool = True,
         flush_every_commits: int = 50,
-        max_repos_per_owner: int = 20,
+        max_repos_per_owner: int = 0,
+        diff_concurrency: int = 6,
         user_repo_affiliation: str = "owner,collaborator,organization_member",
     ) -> None:
         self._client = client
@@ -55,8 +64,10 @@ class GitHubSyncService:
         self._max_commit_pages = max_commit_pages
         self._resync_overlap = timedelta(seconds=resync_overlap_seconds)
         self._include_forks = include_forks
+        self._all_branches = all_branches
         self._flush_every_commits = max(1, int(flush_every_commits))
         self._max_repos_per_owner = max(0, int(max_repos_per_owner))
+        self._diff_concurrency = max(1, int(diff_concurrency))
         self._user_repo_affiliation = user_repo_affiliation or "owner,collaborator,organization_member"
 
         session = uow.session
@@ -69,6 +80,7 @@ class GitHubSyncService:
         self._aggregates = AggregateMetricsInterface(session)
         self._owner_projects: dict[str, Any] = {}
         self._synced_repo_full_names: set[str] = set()
+        self._author_cache: dict[str, Any] = {}
 
     async def sync_user_and_orgs(self, *, integration_id) -> None:
         """
@@ -165,8 +177,21 @@ class GitHubSyncService:
                 updated_at=repo.updated_at,
             )
             repository = await self._repositories.upsert_from_model(project, repo_model)
-            await self._sync_repo_branches(project_key=project.name, repository=repository, owner=repo.owner_login, repo=repo.name, default_branch=repo.default_branch)
-            await self._sync_repo_commits(project_id=project.id, repository=repository, owner=repo.owner_login, repo=repo.name)
+            branch_names = await self._sync_repo_branches(
+                project_key=project.name,
+                repository=repository,
+                owner=repo.owner_login,
+                repo=repo.name,
+                default_branch=repo.default_branch,
+            )
+            await self._sync_repo_commits(
+                project_id=project.id,
+                repository=repository,
+                owner=repo.owner_login,
+                repo=repo.name,
+                default_branch=repo.default_branch,
+                branch_names=branch_names,
+            )
             await self._uow.commit()
 
     async def _sync_user_repos(self, project, user_login: str, *, integration_id) -> None:
@@ -193,7 +218,7 @@ class GitHubSyncService:
                 updated_at=repo.updated_at,
             )
             repository = await self._repositories.upsert_from_model(project_for_repo, repo_model)
-            await self._sync_repo_branches(
+            branch_names = await self._sync_repo_branches(
                 project_key=project_for_repo.name,
                 repository=repository,
                 owner=owner_login,
@@ -205,6 +230,8 @@ class GitHubSyncService:
                 repository=repository,
                 owner=owner_login,
                 repo=repo.name,
+                default_branch=repo.default_branch,
+                branch_names=branch_names,
             )
             await self._uow.commit()
 
@@ -257,7 +284,15 @@ class GitHubSyncService:
         self._synced_repo_full_names.add(full_name)
         return True
 
-    async def _sync_repo_branches(self, *, project_key: str, repository, owner: str, repo: str, default_branch: str | None) -> None:
+    async def _sync_repo_branches(
+        self,
+        *,
+        project_key: str,
+        repository,
+        owner: str,
+        repo: str,
+        default_branch: str | None,
+    ) -> list[str]:
         branches = await self._client.list_branches(owner, repo)
         branch_models: list[BranchModel] = []
         for b in branches:
@@ -269,8 +304,18 @@ class GitHubSyncService:
                 )
             )
         await self._branches.sync_from_models(repository, branch_models)
+        return [model.name for model in branch_models]
 
-    async def _sync_repo_commits(self, *, project_id: int, repository, owner: str, repo: str) -> None:
+    async def _sync_repo_commits(
+        self,
+        *,
+        project_id: int,
+        repository,
+        owner: str,
+        repo: str,
+        default_branch: str | None,
+        branch_names: list[str],
+    ) -> None:
         latest_created = await self._commits.get_latest_created_at(repository.id)
         since: datetime | None = None
         if latest_created is not None:
@@ -278,13 +323,23 @@ class GitHubSyncService:
         elif self._commit_window is not None:
             since = datetime.now(UTC) - self._commit_window
 
-        # GitHub pagination is via Link headers; cap by pages using max_pages.
-        commits = await self._client.list_commits(
-            owner,
-            repo,
-            since=since,
-            per_page=100,
-            max_pages=self._max_commit_pages,
+        commits, commit_branch_names = await self._collect_repo_commits(
+            repository_id=repository.id,
+            owner=owner,
+            repo=repo,
+            fallback_since=since,
+            default_branch=default_branch,
+            branch_names=branch_names,
+        )
+
+        known_diff_presence = await self._commits.get_diff_presence([item.sha for item in commits if item.sha])
+        commits_to_prefetch = [
+            item for item in commits if item.sha and not known_diff_presence.get(item.sha, False)
+        ]
+        prefetched_diffs = await self._prefetch_commit_diffs(
+            owner=owner,
+            repo=repo,
+            commits=commits_to_prefetch,
         )
 
         author_deltas: list[AuthorRepoDayDelta] = []
@@ -305,6 +360,10 @@ class GitHubSyncService:
                 hour_deltas=hour_deltas,
                 size_deltas=size_deltas,
                 file_deltas=file_deltas,
+                branch_names=commit_branch_names.get(commit.sha, []),
+                prefetched_diff_text=prefetched_diffs.get(commit.sha)
+                if commit.sha in prefetched_diffs
+                else None,
             )
             processed += 1
             if processed % self._flush_every_commits == 0:
@@ -318,6 +377,182 @@ class GitHubSyncService:
         await self._flush_aggregate_deltas(author_deltas, hour_deltas, size_deltas, file_deltas)
         await self._uow.commit()
 
+    @staticmethod
+    def _order_branch_names(branch_names: list[str], default_branch: str | None) -> list[str]:
+        ordered: list[str] = []
+        seen: set[str] = set()
+
+        for branch_name in branch_names:
+            normalized = (branch_name or "").strip()
+            if not normalized:
+                continue
+            key = normalized.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            ordered.append(normalized)
+
+        if not default_branch:
+            return ordered
+
+        default_normalized = default_branch.strip()
+        if not default_normalized:
+            return ordered
+
+        default_key = default_normalized.lower()
+        if default_key in seen:
+            ordered = [name for name in ordered if name.lower() != default_key]
+        ordered.insert(0, default_normalized)
+        return ordered
+
+    async def _collect_repo_commits(
+        self,
+        *,
+        repository_id,
+        owner: str,
+        repo: str,
+        fallback_since: datetime | None,
+        default_branch: str | None,
+        branch_names: list[str],
+    ) -> tuple[list[GitHubCommit], dict[str, list[str]]]:
+        commits_by_sha: dict[str, GitHubCommit] = {}
+        commit_branch_names: dict[str, set[str]] = {}
+
+        branches_to_scan: list[str] = []
+        if self._all_branches:
+            branches_to_scan = self._order_branch_names(branch_names, default_branch)
+        elif default_branch:
+            branches_to_scan = [default_branch]
+
+        # Fallback mode: no branch list available from API.
+        if not branches_to_scan:
+            commits = await self._client.list_commits(
+                owner,
+                repo,
+                since=fallback_since,
+                per_page=100,
+                max_pages=self._max_commit_pages,
+            )
+            return commits, {commit.sha: [] for commit in commits if commit.sha}
+
+        for branch_name in branches_to_scan:
+            since_for_branch = await self._resolve_since_for_branch(
+                repository_id=repository_id,
+                branch_name=branch_name,
+                fallback_since=fallback_since,
+            )
+            commits = await self._client.list_commits(
+                owner,
+                repo,
+                since=since_for_branch,
+                sha=branch_name,
+                per_page=100,
+                max_pages=self._max_commit_pages,
+            )
+            for commit in commits:
+                if not commit.sha:
+                    continue
+
+                existing = commits_by_sha.get(commit.sha)
+                if existing is None:
+                    commits_by_sha[commit.sha] = commit
+                elif existing.created_at is None and commit.created_at is not None:
+                    commits_by_sha[commit.sha] = commit
+
+                branch_set = commit_branch_names.setdefault(commit.sha, set())
+                branch_set.add(branch_name)
+
+        epoch = datetime(1970, 1, 1, tzinfo=UTC)
+        unique_commits = list(commits_by_sha.values())
+        unique_commits.sort(
+            key=lambda commit: (
+                commit.created_at or epoch,
+                commit.sha,
+            ),
+            reverse=True,
+        )
+
+        return unique_commits, {
+            sha: sorted(names)
+            for sha, names in commit_branch_names.items()
+        }
+
+    async def _resolve_since_for_branch(
+        self,
+        *,
+        repository_id,
+        branch_name: str,
+        fallback_since: datetime | None,
+    ) -> datetime | None:
+        latest_for_branch = await self._commits.get_latest_created_at_for_branch(
+            repository_id,
+            branch_name,
+        )
+        if latest_for_branch is not None:
+            return latest_for_branch - self._resync_overlap
+
+        if self._commit_window is not None:
+            return datetime.now(UTC) - self._commit_window
+
+        return fallback_since
+
+    async def _prefetch_commit_diffs(
+        self,
+        *,
+        owner: str,
+        repo: str,
+        commits: list[GitHubCommit],
+    ) -> dict[str, str]:
+        if not commits:
+            return {}
+
+        semaphore = asyncio.Semaphore(self._diff_concurrency)
+        fetched: dict[str, str] = {}
+
+        async def fetch_one(commit_obj: GitHubCommit) -> None:
+            async with semaphore:
+                diff_text = ""
+                try:
+                    diff_text = await self._client.get_commit_diff_text(owner, repo, commit_obj.sha)
+                except GitHubAPIError as exc:
+                    logger.warning("Failed to fetch diff for %s/%s@%s: %s", owner, repo, commit_obj.sha, exc)
+                fetched[commit_obj.sha] = diff_text
+
+        await asyncio.gather(*(fetch_one(commit_obj) for commit_obj in commits))
+        return fetched
+
+    @staticmethod
+    def _author_cache_key(user: GitUser | None) -> str | None:
+        if user is None or not user.email:
+            return None
+        return user.email.strip().lower()
+
+    async def _get_or_create_author_cached(self, user: GitUser | None):
+        key = self._author_cache_key(user)
+        if key is None:
+            return None
+
+        cached = self._author_cache.get(key)
+        if cached is not None:
+            if user is not None and user.name and cached.git_name != user.name:
+                cached.git_name = user.name
+            if user is not None and cached.git_email != user.email:
+                cached.git_email = user.email
+            return cached
+
+        author = await self._authors.get_or_create(user)
+        if author is not None:
+            self._author_cache[key] = author
+        return author
+
+    @classmethod
+    def _extract_issue_refs(cls, message: str | None) -> dict[str, str]:
+        if not message:
+            return {}
+
+        refs = sorted(set(cls.ISSUE_REF_RE.findall(message)))
+        return {ref: f"#{ref}" for ref in refs}
+
     async def _store_commit(
         self,
         *,
@@ -330,6 +565,8 @@ class GitHubSyncService:
         hour_deltas: list[HourRepoDayDelta],
         size_deltas: list[SizeBucketDelta],
         file_deltas: list[FileRepoDayDelta],
+        branch_names: list[str] | None = None,
+        prefetched_diff_text: str | None = None,
     ) -> None:
         created_at = commit.created_at or datetime.now(UTC)
 
@@ -346,10 +583,10 @@ class GitHubSyncService:
                 email=commit.committer_email or (author_user.email if author_user else "unknown@example.com"),
             )
 
-        author_obj = await self._authors.get_or_create(author_user) if author_user else None
+        author_obj = await self._get_or_create_author_cached(author_user) if author_user else None
         if author_obj is not None:
             await self._authors.touch_commit_window(author_obj, created_at)
-        committer_obj = await self._authors.get_or_create(committer_user) if committer_user else None
+        committer_obj = await self._get_or_create_author_cached(committer_user) if committer_user else None
         if committer_obj is not None:
             await self._authors.touch_commit_window(committer_obj, created_at)
 
@@ -359,9 +596,9 @@ class GitHubSyncService:
             committer=committer_user,
             created_at=created_at,
             message=commit.message,
-            issues={},
+            issues=self._extract_issue_refs(commit.message),
             parents=commit.parents,
-            branch_names=[],
+            branch_names=branch_names or [],
             tag_names=[],
             old_tags=[],
         )
@@ -376,11 +613,14 @@ class GitHubSyncService:
         if not created and db_commit.diff_content is not None:
             return
 
-        diff_text = ""
-        try:
-            diff_text = await self._client.get_commit_diff_text(owner, repo, commit.sha)
-        except GitHubAPIError as exc:
-            logger.warning("Failed to fetch diff for %s/%s@%s: %s", owner, repo, commit.sha, exc)
+        if prefetched_diff_text is None:
+            diff_text = ""
+            try:
+                diff_text = await self._client.get_commit_diff_text(owner, repo, commit.sha)
+            except GitHubAPIError as exc:
+                logger.warning("Failed to fetch diff for %s/%s@%s: %s", owner, repo, commit.sha, exc)
+        else:
+            diff_text = prefetched_diff_text
 
         files, added, deleted = parse_diff(diff_text or "")
         files_changed = len(files)

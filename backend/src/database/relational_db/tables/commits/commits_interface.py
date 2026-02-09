@@ -84,6 +84,33 @@ class CommitInterface:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_latest_created_at_for_branch(
+        self,
+        repository_id: uuid.UUID,
+        branch_name: str,
+    ) -> datetime | None:
+        if not branch_name:
+            return None
+
+        stmt = (
+            select(Commit.created_at)
+            .where(Commit.repo_id == repository_id)
+            .where(Commit.branch_names.any(branch_name))
+            .order_by(Commit.created_at.desc())
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_diff_presence(self, shas: Sequence[str]) -> dict[str, bool]:
+        if not shas:
+            return {}
+
+        stmt = select(Commit.sha, Commit.diff_content).where(Commit.sha.in_(tuple(shas)))
+        result = await self.session.execute(stmt)
+        rows = result.all()
+        return {sha: diff_content is not None for sha, diff_content in rows}
+
     async def list_recent(
         self,
         repository_id: uuid.UUID,
