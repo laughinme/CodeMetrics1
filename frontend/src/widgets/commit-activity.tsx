@@ -2,7 +2,6 @@
 
 import * as React from "react"
 
-import { useIsMobile } from "@/hooks/use-mobile"
 import { useMetricsSummary } from "@/entities/metrics"
 import {
   activityRangeOptions,
@@ -39,14 +38,7 @@ export function CommitActivityWidget({
   projectId,
   className,
 }: CommitActivityWidgetProps) {
-  const isMobile = useIsMobile()
   const [range, setRange] = React.useState<ActivityRange>(DEFAULT_RANGE)
-
-  React.useEffect(() => {
-    if (isMobile && range !== "7d") {
-      setRange("7d")
-    }
-  }, [isMobile, range])
 
   const { since, until } = React.useMemo(
     () => getMetricsRangeBounds(range),
@@ -130,7 +122,7 @@ function CommitActivitySkeleton({ className }: { className?: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="pb-6 pt-4">
-        <Skeleton className="h-[280px] w-full rounded-2xl bg-muted/30" />
+        <Skeleton className="h-[220px] w-full rounded-2xl bg-muted/30 sm:h-[280px]" />
       </CardContent>
     </Card>
   )

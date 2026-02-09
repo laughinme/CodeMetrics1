@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/shared/lib/utils"
 import {
   Card,
@@ -34,20 +35,38 @@ const weekdayChartConfig = {
 const percentFormatter = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 1,
 })
+const weekdayOrder = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"] as const
+const normalizeWeekday = (value: string) =>
+  value.trim().toLowerCase().replace(".", "").slice(0, 2)
+const getWeekdayOrderIndex = (value: string) => {
+  const index = weekdayOrder.indexOf(
+    normalizeWeekday(value) as (typeof weekdayOrder)[number],
+  )
+  return index === -1 ? Number.MAX_SAFE_INTEGER : index
+}
 
 export function TimelineWeekdayPatternChart({
   data,
   className,
 }: TimelineWeekdayPatternChartProps) {
+  const isMobile = useIsMobile()
+  const sortedData = useMemo(
+    () =>
+      [...data].sort(
+        (a, b) =>
+          getWeekdayOrderIndex(a.weekday) - getWeekdayOrderIndex(b.weekday),
+      ),
+    [data],
+  )
   const yAxisMax = useMemo(() => {
-    const maxShare = data.reduce(
+    const maxShare = sortedData.reduce(
       (max, item) => Math.max(max, item.sharePct ?? 0),
       0,
     )
     if (maxShare <= 0) return 10
     const withMargin = Math.ceil(maxShare * 1.1)
     return Math.min(100, withMargin)
-  }, [data])
+  }, [sortedData])
 
   return (
     <Card
@@ -62,22 +81,35 @@ export function TimelineWeekdayPatternChart({
         </CardTitle>
       </CardHeader>
       <CardContent className="px-2 pb-5 pt-2 sm:px-4 sm:pt-4">
-        <ChartContainer config={weekdayChartConfig} className="aspect-auto h-[260px] w-full">
-          <BarChart data={data} margin={{ top: 16, right: 4, left: -16, bottom: 4 }}>
+        <ChartContainer config={weekdayChartConfig} className="aspect-auto h-[200px] w-full sm:h-[260px]">
+          <BarChart
+            data={sortedData}
+            margin={{
+              top: 12,
+              right: isMobile ? 2 : 4,
+              left: isMobile ? 2 : -8,
+              bottom: 4,
+            }}
+          >
             <CartesianGrid strokeDasharray="4 8" vertical={false} stroke="rgba(148,163,184,0.18)" />
             <XAxis
               dataKey="weekday"
               axisLine={false}
               tickLine={false}
-              tickMargin={8}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 11 }}
+              tickMargin={isMobile ? 6 : 8}
+              padding={{
+                left: isMobile ? 8 : 0,
+                right: isMobile ? 6 : 0,
+              }}
+              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: isMobile ? 10 : 11 }}
             />
             <YAxis
               axisLine={false}
               tickLine={false}
-              tickMargin={8}
+              hide={isMobile}
+              tickMargin={isMobile ? 6 : 8}
               domain={[0, yAxisMax]}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 11 }}
+              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: isMobile ? 10 : 11 }}
               tickFormatter={(value: number) => `${percentFormatter.format(value)}%`}
             />
             <ChartTooltip
@@ -109,7 +141,7 @@ export function TimelineWeekdayPatternChart({
               dataKey="sharePct"
               fill="url(#weekday-gradient)"
               radius={[6, 6, 0, 0]}
-              barSize={28}
+              barSize={isMobile ? 18 : 28}
             />
             <defs>
               <linearGradient id="weekday-gradient" x1="0" y1="0" x2="0" y2="1">

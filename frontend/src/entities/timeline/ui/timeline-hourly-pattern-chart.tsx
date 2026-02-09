@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/shared/lib/utils"
 import {
   Card,
@@ -39,6 +40,7 @@ export function TimelineHourlyPatternChart({
   data,
   className,
 }: TimelineHourlyPatternChartProps) {
+  const isMobile = useIsMobile()
   const yAxisMax = useMemo(() => {
     const maxShare = data.reduce(
       (max, item) => Math.max(max, item.sharePct ?? 0),
@@ -62,22 +64,35 @@ export function TimelineHourlyPatternChart({
         </CardTitle>
       </CardHeader>
       <CardContent className="px-2 pb-5 pt-2 sm:px-4 sm:pt-4">
-        <ChartContainer config={hourlyChartConfig} className="aspect-auto h-[260px] w-full">
-          <BarChart data={data} margin={{ top: 16, right: 4, left: -16, bottom: 4 }}>
+        <ChartContainer config={hourlyChartConfig} className="aspect-auto h-[200px] w-full sm:h-[260px]">
+          <BarChart
+            data={data}
+            margin={{
+              top: 12,
+              right: isMobile ? 2 : 4,
+              left: isMobile ? 2 : -8,
+              bottom: 4,
+            }}
+          >
             <CartesianGrid strokeDasharray="4 8" vertical={false} stroke="rgba(148,163,184,0.18)" />
             <XAxis
               dataKey="hour"
               axisLine={false}
               tickLine={false}
-              tickMargin={8}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 11 }}
+              tickMargin={isMobile ? 6 : 8}
+              padding={{
+                left: isMobile ? 8 : 0,
+                right: isMobile ? 6 : 0,
+              }}
+              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: isMobile ? 10 : 11 }}
             />
             <YAxis
               axisLine={false}
               tickLine={false}
-              tickMargin={8}
+              hide={isMobile}
+              tickMargin={isMobile ? 6 : 8}
               domain={[0, yAxisMax]}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 11 }}
+              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: isMobile ? 10 : 11 }}
               tickFormatter={(value: number) => `${percentFormatter.format(value)}%`}
             />
             <ChartTooltip
@@ -109,7 +124,7 @@ export function TimelineHourlyPatternChart({
               dataKey="sharePct"
               fill="url(#hour-gradient)"
               radius={[6, 6, 0, 0]}
-              barSize={20}
+              barSize={isMobile ? 14 : 20}
             />
             <defs>
               <linearGradient id="hour-gradient" x1="0" y1="0" x2="0" y2="1">

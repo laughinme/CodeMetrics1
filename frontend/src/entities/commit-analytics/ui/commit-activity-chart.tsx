@@ -3,6 +3,7 @@
 import { useId } from "react"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
+import { useIsMobile } from "@/hooks/use-mobile"
 import {
   ChartContainer,
   ChartTooltip,
@@ -59,6 +60,7 @@ export function CommitActivityChart({
   rangeOptions,
   isEmpty = false,
 }: CommitActivityChartProps) {
+  const isMobile = useIsMobile()
   const gradient = useId()
   const gradientId = gradient.replace(/:/g, "")
   const displayLabel =
@@ -69,7 +71,7 @@ export function CommitActivityChart({
       <CardHeader className="pb-0">
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <CardTitle className="text-lg font-semibold text-foreground">
+            <CardTitle className="text-base font-semibold text-foreground sm:text-lg">
               Total Commit Frequency
             </CardTitle>
             <CardDescription className="text-sm text-muted-foreground/80">
@@ -111,7 +113,7 @@ export function CommitActivityChart({
               onValueChange={(value) => onRangeChange(value as ActivityRange)}
             >
               <SelectTrigger
-                className="flex h-11 w-48 items-center justify-between rounded-full border border-border/30 bg-background/60 px-4 text-sm font-medium text-foreground/80 shadow-inner md:hidden"
+                className="flex h-11 w-full min-w-0 max-w-[14rem] items-center justify-between rounded-full border border-border/30 bg-background/60 px-4 text-sm font-medium text-foreground/80 shadow-inner md:hidden"
                 size="sm"
                 aria-label="Select a period"
               >
@@ -135,11 +137,16 @@ export function CommitActivityChart({
       <CardContent className="px-2 pb-6 pt-4 sm:px-6">
         <ChartContainer
           config={dailyCommitsChartConfig}
-          className="mt-4 aspect-auto h-[340px] w-full"
+          className="mt-4 aspect-auto h-[220px] w-full sm:h-[340px]"
         >
           <AreaChart
             data={data}
-            margin={{ top: 12, right: 8, left: 8, bottom: 0 }}
+            margin={{
+              top: 12,
+              right: isMobile ? 2 : 8,
+              left: isMobile ? 2 : 8,
+              bottom: 0,
+            }}
           >
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -157,8 +164,8 @@ export function CommitActivityChart({
               dataKey="date"
               axisLine={false}
               tickLine={false}
-              tickMargin={12}
-              minTickGap={32}
+              tickMargin={isMobile ? 8 : 12}
+              minTickGap={isMobile ? 48 : 32}
               tickFormatter={(value) => {
                 const date = new Date(value as string)
                 return date.toLocaleDateString("ru-RU", {
@@ -166,14 +173,21 @@ export function CommitActivityChart({
                   month: "short",
                 })
               }}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 12 }}
+              tick={{
+                fill: "rgba(226,232,240,0.65)",
+                fontSize: isMobile ? 10 : 12,
+              }}
             />
             <YAxis
               axisLine={false}
               tickLine={false}
-              tickMargin={12}
+              hide={isMobile}
+              tickMargin={isMobile ? 8 : 12}
               allowDecimals={false}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 12 }}
+              tick={{
+                fill: "rgba(226,232,240,0.65)",
+                fontSize: isMobile ? 10 : 12,
+              }}
             />
             <ChartTooltip
               cursor={{ stroke: "rgba(226,232,240,0.25)", strokeWidth: 1 }}
@@ -214,7 +228,7 @@ export function CommitActivityChart({
               strokeWidth={2}
               fill={`url(#${gradientId})`}
               dot={false}
-              activeDot={{ r: 4 }}
+              activeDot={{ r: isMobile ? 3 : 4 }}
             />
           </AreaChart>
         </ChartContainer>

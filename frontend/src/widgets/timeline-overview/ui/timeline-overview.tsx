@@ -50,6 +50,7 @@ const periodFormatter = new Intl.DateTimeFormat("ru-RU", {
 const weekdayFormatter = new Intl.DateTimeFormat("ru-RU", {
   weekday: "short",
 })
+const weekdayOrder = (weekday: number) => (weekday + 6) % 7
 
 export function TimelineOverviewWidget({
   projectId,
@@ -176,14 +177,16 @@ export function TimelineOverviewWidget({
 
   const weekdayData = React.useMemo(() => {
     if (!data) return []
-    return data.series.byWeekday.map((point) => {
-      const reference = new Date(Date.UTC(2024, 0, 7 + point.weekday))
-      return {
-        weekday: weekdayFormatter.format(reference),
-        sharePct: point.sharePct,
-        commits: point.commits,
-      }
-    })
+    return [...data.series.byWeekday]
+      .sort((a, b) => weekdayOrder(a.weekday) - weekdayOrder(b.weekday))
+      .map((point) => {
+        const reference = new Date(Date.UTC(2024, 0, 7 + point.weekday))
+        return {
+          weekday: weekdayFormatter.format(reference),
+          sharePct: point.sharePct,
+          commits: point.commits,
+        }
+      })
   }, [data])
 
   if (isLoading && !data) {
@@ -205,7 +208,10 @@ export function TimelineOverviewWidget({
 
   return (
     <div className={className}>
-      <SectionCards cards={kpiCards} />
+      <SectionCards
+        cards={kpiCards}
+        className="grid-cols-2 @lg/main:grid-cols-6 @2xl/main:grid-cols-6 @4xl/main:grid-cols-6 @5xl/main:grid-cols-6"
+      />
       <div className="mt-6 flex flex-col gap-6">
         <TimelineTrendChart
           data={dailyData}
@@ -233,7 +239,7 @@ function TimelineOverviewSkeleton({ className }: { className?: string }) {
       <DashboardSkeletonCards />
       <div className="mt-6 flex flex-col gap-6">
         <Card className="rounded-3xl border-border/30 bg-card/80 p-6 shadow-[0_10px_60px_-28px_rgba(76,81,255,0.35)] backdrop-blur">
-          <Skeleton className="h-[320px] w-full rounded-2xl bg-muted/30" />
+          <Skeleton className="h-[220px] w-full rounded-2xl bg-muted/30 sm:h-[320px]" />
         </Card>
         <div className="grid gap-6 lg:grid-cols-2">
           {Array.from({ length: 2 }).map((_, index) => (
@@ -241,7 +247,7 @@ function TimelineOverviewSkeleton({ className }: { className?: string }) {
               key={index}
               className="rounded-3xl border-border/30 bg-card/80 p-6 shadow-[0_10px_50px_-28px_rgba(64,217,108,0.25)] backdrop-blur"
             >
-              <Skeleton className="h-[260px] w-full rounded-2xl bg-muted/30" />
+              <Skeleton className="h-[200px] w-full rounded-2xl bg-muted/30 sm:h-[260px]" />
             </Card>
           ))}
         </div>
@@ -297,8 +303,8 @@ function TimelineOverviewEmptyState({ className }: { className?: string }) {
 
 function DashboardSkeletonCards() {
   return (
-    <div className="grid grid-cols-1 gap-3 px-4 lg:px-6 @lg/main:grid-cols-2 @2xl/main:grid-cols-3 @4xl/main:grid-cols-4 @5xl/main:grid-cols-5">
-      {Array.from({ length: 5 }).map((_, index) => (
+    <div className="grid grid-cols-2 gap-3 px-4 lg:px-6 @lg/main:grid-cols-6 @2xl/main:grid-cols-6 @4xl/main:grid-cols-6 @5xl/main:grid-cols-6">
+      {Array.from({ length: 6 }).map((_, index) => (
         <Card
           key={index}
           className="rounded-3xl border-border/30 bg-card/80 p-5 shadow-[0_10px_40px_-24px_rgba(112,118,255,0.45)] backdrop-blur"

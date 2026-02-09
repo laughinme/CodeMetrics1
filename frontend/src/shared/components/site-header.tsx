@@ -18,29 +18,37 @@ export function SiteHeader({
   actions,
 }: SiteHeaderProps) {
   return (
-    <header className="flex h-(--header-height) shrink-0 items-center border-b bg-background/95 transition-[width,height] ease-linear backdrop-blur supports-[backdrop-filter]:bg-background/80 group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)">
-      <div className="flex w-full items-center gap-3 px-4 lg:gap-5 lg:px-6">
-        <div className="flex shrink-0 items-start gap-2 lg:gap-3">
+    <header className="flex min-h-(--header-height) shrink-0 items-center border-b bg-background/95 transition-[width,height] ease-linear backdrop-blur supports-[backdrop-filter]:bg-background/80 group-has-data-[collapsible=icon]/sidebar-wrapper:min-h-(--header-height)">
+      <div className="flex w-full flex-wrap items-start gap-3 px-4 py-3 lg:gap-5 lg:px-6 lg:py-0">
+        <div className="flex min-w-0 flex-1 items-start gap-2 lg:flex-none lg:gap-3">
           <SidebarTrigger className="-ml-1" />
           <Separator
             orientation="vertical"
             className="mx-2 data-[orientation=vertical]:h-6"
           />
-          <div className="flex flex-col">
-            <h1 className="text-xl font-semibold leading-tight lg:text-2xl">
+          <div className="flex min-w-0 flex-col">
+            <h1 className="truncate text-xl font-semibold leading-tight lg:text-2xl">
               {title}
             </h1>
             {description ? (
-              <p className="text-sm text-muted-foreground">{description}</p>
+              <p className="truncate text-sm text-muted-foreground">{description}</p>
             ) : null}
           </div>
         </div>
-        <div className="ml-auto flex items-center gap-2 lg:gap-3">
-          {filters ? <div className="flex items-center gap-2">{filters}</div> : null}
+        <div className="ml-auto flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end lg:gap-3">
+          {filters ? (
+            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-nowrap [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1 sm:[&>*:first-child]:flex-none">
+              {filters}
+              <ThemeToggle className="shrink-0" />
+            </div>
+          ) : (
+            <ThemeToggle className="self-start sm:self-auto" />
+          )}
           {actions ? (
-            <div className="flex items-center gap-2">{actions}</div>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+              {actions}
+            </div>
           ) : null}
-          <ThemeToggle />
         </div>
       </div>
     </header>

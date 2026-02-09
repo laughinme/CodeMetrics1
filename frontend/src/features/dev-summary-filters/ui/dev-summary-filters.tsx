@@ -36,7 +36,12 @@ export function DevSummaryFilters({
   const projectValue = projectId != null ? String(projectId) : "all"
 
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    <div
+      className={cn(
+        "grid w-full min-w-0 grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row sm:items-center",
+        className,
+      )}
+    >
       <Select
         value={projectValue}
         onValueChange={(value) => {
@@ -47,8 +52,8 @@ export function DevSummaryFilters({
           }
         }}
       >
-        <SelectTrigger className="flex h-11 min-w-[13rem] items-center justify-between gap-3 rounded-full border border-border/30 bg-background/60 px-4 text-sm font-medium text-foreground/85 shadow-inner transition hover:bg-background/70">
-          <div className="flex items-center gap-2">
+        <SelectTrigger className="flex h-11 w-full min-w-0 items-center justify-between gap-3 rounded-full border border-border/30 bg-background/60 px-4 text-sm font-medium text-foreground/85 shadow-inner transition hover:bg-background/70 sm:min-w-[13rem] **:data-[slot=select-value]:truncate">
+          <div className="min-w-0 flex items-center gap-2">
             <GitBranch className="h-4 w-4 text-muted-foreground" />
             <SelectValue
               placeholder={
@@ -81,8 +86,8 @@ export function DevSummaryFilters({
         value={range}
         onValueChange={(value) => onRangeChange(value as DevSummaryRange)}
       >
-        <SelectTrigger className="flex h-11 min-w-[11rem] items-center justify-between gap-3 rounded-full border border-border/30 bg-background/60 px-4 text-sm font-medium text-foreground/85 shadow-inner transition hover:bg-background/70">
-          <div className="flex items-center gap-2">
+        <SelectTrigger className="flex h-11 w-full min-w-0 items-center justify-between gap-3 rounded-full border border-border/30 bg-background/60 px-4 text-sm font-medium text-foreground/85 shadow-inner transition hover:bg-background/70 sm:min-w-[11rem] **:data-[slot=select-value]:truncate">
+          <div className="min-w-0 flex items-center gap-2">
             <History className="h-4 w-4 text-muted-foreground" />
             <SelectValue placeholder="Период" />
           </div>

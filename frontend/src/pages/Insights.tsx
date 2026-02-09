@@ -66,7 +66,7 @@ export default function InsightsPage() {
                 }
               }}
             >
-              <SelectTrigger className="h-10 min-w-[200px] justify-start gap-2 rounded-full border-border/20 bg-muted/40 px-4 text-sm font-medium text-foreground/90 shadow-sm backdrop-blur hover:bg-muted/60 focus-visible:ring-0 focus-visible:ring-offset-0">
+              <SelectTrigger className="h-10 w-full min-w-0 justify-start gap-2 rounded-full border-border/20 bg-muted/40 px-4 text-sm font-medium text-foreground/90 shadow-sm backdrop-blur hover:bg-muted/60 sm:w-[200px] focus-visible:ring-0 focus-visible:ring-offset-0">
                 <MagicWandIcon className="h-4 w-4 text-muted-foreground" />
                 <SelectValue
                   placeholder={

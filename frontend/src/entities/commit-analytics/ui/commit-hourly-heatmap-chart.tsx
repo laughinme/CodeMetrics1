@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import { useHorizontalDragScroll } from "@/hooks/use-horizontal-drag-scroll"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/shared/lib/utils"
 import {
   Card,
@@ -35,8 +37,14 @@ import type {
 } from "../model/types"
 
 const legendLevels = [0, 1, 2, 3, 4] as const
-const CELL_SIZE = 14
-const COLUMN_GAP = 3
+const DESKTOP_CELL_SIZE = 14
+const MOBILE_CELL_SIZE = 11
+const DESKTOP_COLUMN_GAP = 3
+const MOBILE_COLUMN_GAP = 2
+const DESKTOP_WEEKDAY_LABEL_WIDTH = 48
+const MOBILE_WEEKDAY_LABEL_WIDTH = 38
+const MATRIX_SIDE_GAP = 8
+const MONTH_ROW_HEIGHT = 16
 
 const heatmapPaletteStyles = {
   "--heatmap-color-0": "#ffffff",
@@ -94,15 +102,16 @@ export function CommitHourlyHeatmapChart({
   onRangeChange,
   rangeOptions,
 }: CommitHourlyHeatmapChartProps) {
-  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null)
+  const isMobile = useIsMobile()
+  const { scrollRef, dragHandlers } = useHorizontalDragScroll<HTMLDivElement>()
+  const mobileDragHandlers = isMobile ? dragHandlers : undefined
 
-  const { weeks, maxCommits, monthLabels, maxWeekIndex } = React.useMemo(() => {
+  const { weeks, maxCommits, monthLabels } = React.useMemo(() => {
     if (data.length === 0) {
       return {
         weeks: [] as CalendarCell[][],
         maxCommits: 0,
         monthLabels: [] as string[],
-        maxWeekIndex: 0,
       }
     }
 
@@ -116,8 +125,6 @@ export function CommitHourlyHeatmapChart({
     const weeks: CalendarCell[][] = []
     let cursor = new Date(start)
     let maxCommitsValue = 0
-    let maxWeekIndex = 0
-    let weekIndex = 0
 
     while (cursor <= end) {
       const week: CalendarCell[] = []
@@ -128,12 +135,10 @@ export function CommitHourlyHeatmapChart({
         week.push({ date: iso, commits, isPlaceholder })
         if (!isPlaceholder && commits > maxCommitsValue) {
           maxCommitsValue = commits
-          maxWeekIndex = weekIndex
         }
         cursor.setDate(cursor.getDate() + 1)
       }
       weeks.push(week)
-      weekIndex += 1
     }
 
     const maxCommits = maxCommitsValue
@@ -149,16 +154,28 @@ export function CommitHourlyHeatmapChart({
       return ""
     })
 
-    return { weeks, maxCommits, monthLabels, maxWeekIndex }
+    return { weeks, maxCommits, monthLabels }
   }, [data])
 
-  React.useEffect(() => {
-    const container = scrollContainerRef.current
-    if (!container || weeks.length === 0) return
-    const columnWidth = CELL_SIZE + COLUMN_GAP
-    const targetOffset = Math.max(0, maxWeekIndex * columnWidth)
-    container.scrollLeft = targetOffset
-  }, [maxWeekIndex, weeks.length])
+  const cellSize = isMobile ? MOBILE_CELL_SIZE : DESKTOP_CELL_SIZE
+  const columnGap = isMobile ? MOBILE_COLUMN_GAP : DESKTOP_COLUMN_GAP
+  const weekLabelColumnWidth = isMobile
+    ? MOBILE_WEEKDAY_LABEL_WIDTH
+    : DESKTOP_WEEKDAY_LABEL_WIDTH
+  const heatmapNaturalWidth = React.useMemo(() => {
+    if (!weeks.length) {
+      return 0
+    }
+    const gridWidth =
+      weeks.length * cellSize + Math.max(0, weeks.length - 1) * columnGap
+    return weekLabelColumnWidth + MATRIX_SIDE_GAP + gridWidth
+  }, [cellSize, columnGap, weekLabelColumnWidth, weeks.length])
+  const heatmapNaturalHeight = React.useMemo(() => {
+    const gridHeight = cellSize * 7 + columnGap * 6
+    return MONTH_ROW_HEIGHT + 6 + gridHeight
+  }, [cellSize, columnGap])
+  const monthLabelFontSize = 11
+  const weekdayLabelFontSize = 11
 
   const getLevel = React.useCallback(
     (commits: number) => {
@@ -171,6 +188,122 @@ export function CommitHourlyHeatmapChart({
     [maxCommits]
   )
 
+  const heatmapGrid = (
+    <div
+      className={cn("flex", isMobile && "pointer-events-none")}
+      style={{
+        gap: MATRIX_SIDE_GAP,
+        width: heatmapNaturalWidth,
+        height: heatmapNaturalHeight,
+      }}
+    >
+      <div
+        className="flex flex-col gap-[3px] text-xs font-medium text-muted-foreground/80"
+        style={{ width: weekLabelColumnWidth }}
+      >
+        <span
+          aria-hidden
+          style={{ height: cellSize }}
+        />
+        {weekDayLabels.map((label, index) => (
+          <span
+            key={`label-${index}`}
+            className={cn(
+              "flex items-center",
+              label ? "opacity-100" : "opacity-0"
+            )}
+            style={{ height: cellSize, fontSize: weekdayLabelFontSize }}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <div className="flex flex-col gap-[6px]">
+          <div className="flex" style={{ gap: columnGap }}>
+            {weeks.map((_, index) => (
+              <span
+                key={`month-${index}`}
+                className="font-medium text-muted-foreground/70"
+                style={{ width: cellSize, fontSize: monthLabelFontSize }}
+              >
+                {monthLabels[index]}
+              </span>
+            ))}
+          </div>
+          <div className="flex" style={{ gap: columnGap }}>
+            {weeks.map((week, weekIndex) => (
+              <div
+                key={`week-${weekIndex}`}
+                className="flex flex-col"
+                style={{ gap: columnGap }}
+              >
+                {week.map((cell, dayIndex) => {
+                  const level = getLevel(cell.commits)
+                  const isZero = !cell.isPlaceholder && cell.commits === 0
+                  const backgroundColor = cell.isPlaceholder
+                    ? "var(--heatmap-placeholder)"
+                    : isZero
+                      ? "var(--heatmap-color-0)"
+                      : `var(--heatmap-color-${level})`
+                  const borderColor = cell.isPlaceholder
+                    ? "transparent"
+                    : isZero
+                      ? "var(--heatmap-zero-border)"
+                      : "transparent"
+                  const cellStyle: React.CSSProperties = {
+                    width: cellSize,
+                    height: cellSize,
+                    borderRadius: 3,
+                    backgroundColor,
+                    border: `1px solid ${borderColor}`,
+                  }
+
+                  if (cell.isPlaceholder) {
+                    return (
+                      <div
+                        key={`${weekIndex}-${dayIndex}`}
+                        className="rounded-[3px]"
+                        style={cellStyle}
+                      />
+                    )
+                  }
+
+                  const formattedDate = tooltipFormatter.format(
+                    new Date(cell.date)
+                  )
+                  return (
+                    <Tooltip key={cell.date}>
+                      <TooltipTrigger asChild>
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          className="cursor-pointer rounded-[3px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+                          style={cellStyle}
+                          aria-label={`${formattedDate}: ${cell.commits} коммитов`}
+                        />
+                      </TooltipTrigger>
+                      <TooltipContent side="top">
+                        <div className="flex flex-col gap-0.5 text-left text-xs">
+                          <span className="font-medium text-muted-foreground">
+                            {formattedDate}
+                          </span>
+                          <span className="font-semibold text-background">
+                            {cell.commits} коммитов
+                          </span>
+                        </div>
+                      </TooltipContent>
+                    </Tooltip>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+
   return (
     <Card
       className={cn(
@@ -181,7 +314,7 @@ export function CommitHourlyHeatmapChart({
       <CardHeader className="pb-0">
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <CardTitle className="text-lg font-semibold text-foreground">
+            <CardTitle className="text-base font-semibold text-foreground sm:text-lg">
               Commit calendar
             </CardTitle>
             <CardDescription className="text-sm text-muted-foreground/80">
@@ -221,7 +354,7 @@ export function CommitHourlyHeatmapChart({
               onValueChange={(value) => onRangeChange(value as CommitTimeRange)}
             >
               <SelectTrigger
-                className="flex h-11 w-44 items-center justify-between rounded-full border border-border/30 bg-background/50 px-4 text-sm font-medium text-foreground/80 shadow-inner md:hidden"
+                className="flex h-11 w-full min-w-0 max-w-[12rem] items-center justify-between rounded-full border border-border/30 bg-background/50 px-4 text-sm font-medium text-foreground/80 shadow-inner md:hidden"
                 size="sm"
                 aria-label="Select period"
               >
@@ -245,106 +378,13 @@ export function CommitHourlyHeatmapChart({
       <CardContent className="px-2 pb-6 pt-4 sm:px-6">
         <div className="mt-4 flex flex-col gap-4">
           <TooltipProvider>
-            <div className="flex gap-3">
-              <div className="flex w-[48px] flex-col gap-[3px] text-xs font-medium text-muted-foreground/80">
-                <span
-                  aria-hidden
-                  style={{ height: CELL_SIZE }}
-                />
-                {weekDayLabels.map((label, index) => (
-                  <span
-                    key={`label-${index}`}
-                    className={cn(
-                      "flex items-center text-[11px]",
-                      label ? "opacity-100" : "opacity-0"
-                    )}
-                    style={{ height: CELL_SIZE }}
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
-              <div className="flex-1 overflow-x-auto" ref={scrollContainerRef}>
-                <div className="flex flex-col gap-[6px]">
-                  <div className="flex gap-[3px]">
-                    {weeks.map((_, index) => (
-                      <span
-                        key={`month-${index}`}
-                        className="text-[11px] font-medium text-muted-foreground/70"
-                        style={{ width: CELL_SIZE }}
-                      >
-                        {monthLabels[index]}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex gap-[3px]">
-                    {weeks.map((week, weekIndex) => (
-                      <div
-                        key={`week-${weekIndex}`}
-                        className="flex flex-col gap-[3px]"
-                      >
-                        {week.map((cell, dayIndex) => {
-                          const level = getLevel(cell.commits)
-                          const isZero = !cell.isPlaceholder && cell.commits === 0
-                          const backgroundColor = cell.isPlaceholder
-                            ? "var(--heatmap-placeholder)"
-                            : isZero
-                              ? "var(--heatmap-color-0)"
-                              : `var(--heatmap-color-${level})`
-                          const borderColor = cell.isPlaceholder
-                            ? "transparent"
-                            : isZero
-                              ? "var(--heatmap-zero-border)"
-                              : "transparent"
-                          const cellStyle: React.CSSProperties = {
-                            width: CELL_SIZE,
-                            height: CELL_SIZE,
-                            borderRadius: 3,
-                            backgroundColor,
-                            border: `1px solid ${borderColor}`,
-                          }
-
-                          if (cell.isPlaceholder) {
-                          return (
-                            <div
-                              key={`${weekIndex}-${dayIndex}`}
-                              className="rounded-[3px]"
-                              style={cellStyle}
-                            />
-                          )
-                        }
-
-                        const formattedDate = tooltipFormatter.format(
-                          new Date(cell.date)
-                        )
-                        return (
-                          <Tooltip key={cell.date}>
-                            <TooltipTrigger asChild>
-                              <div
-                                role="button"
-                                tabIndex={0}
-                                className="cursor-pointer rounded-[3px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-                                style={cellStyle}
-                                aria-label={`${formattedDate}: ${cell.commits} коммитов`}
-                              />
-                            </TooltipTrigger>
-                              <TooltipContent side="top">
-                                <div className="flex flex-col gap-0.5 text-left text-xs">
-                                  <span className="font-medium text-muted-foreground">
-                                    {formattedDate}
-                                  </span>
-                                  <span className="font-semibold text-background">
-                                    {cell.commits} коммитов
-                                  </span>
-                                </div>
-                              </TooltipContent>
-                            </Tooltip>
-                          )
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                </div>
+            <div
+              ref={scrollRef}
+              {...mobileDragHandlers}
+              className="no-scrollbar w-full overflow-x-auto overflow-y-hidden pb-1 touch-pan-x [-webkit-overflow-scrolling:touch]"
+            >
+              <div className="inline-block min-w-full align-top">
+                {heatmapGrid}
               </div>
             </div>
           </TooltipProvider>
@@ -354,7 +394,10 @@ export function CommitHourlyHeatmapChart({
               {legendLevels.map((level) => (
                 <span
                   key={level}
-                  className="h-3 w-3 rounded-[4px] border border-border/30"
+                  className={cn(
+                    "rounded-[4px] border border-border/30",
+                    cellSize <= 5 ? "h-2.5 w-2.5" : "h-3 w-3",
+                  )}
                   style={{
                     backgroundColor: `var(--heatmap-color-${level})`,
                   }}

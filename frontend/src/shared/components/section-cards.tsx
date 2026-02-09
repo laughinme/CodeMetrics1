@@ -1,3 +1,4 @@
+import { cn } from "@/shared/lib/utils"
 import { Card } from "@/shared/components/ui/card"
 
 type SectionCard = {
@@ -9,16 +10,30 @@ type SectionCard = {
 
 type SectionCardsProps = {
   cards: SectionCard[]
+  className?: string
+  getCardClassName?: (card: SectionCard, index: number) => string | undefined
 }
 
-export function SectionCards({ cards }: SectionCardsProps) {
+export function SectionCards({
+  cards,
+  className,
+  getCardClassName,
+}: SectionCardsProps) {
   return (
-    <div className="grid grid-cols-1 gap-3 px-4 lg:px-6 @lg/main:grid-cols-2 @2xl/main:grid-cols-3 @4xl/main:grid-cols-4 @5xl/main:grid-cols-5">
-      {cards.map(({ id, label, value, secondary }) => (
+    <div
+      className={cn(
+        "grid grid-cols-1 gap-3 px-4 lg:px-6 @lg/main:grid-cols-2 @2xl/main:grid-cols-3 @4xl/main:grid-cols-4 @5xl/main:grid-cols-5",
+        className,
+      )}
+    >
+      {cards.map(({ id, label, value, secondary }, index) => (
         <Card
           key={id}
           data-slot="card"
-          className="rounded-3xl border-border/30 bg-card/80 p-5 shadow-[0_10px_40px_-24px_rgba(112,118,255,0.45)] backdrop-blur transition hover:border-border/40 hover:bg-card/90 dark:bg-white/[0.04]"
+          className={cn(
+            "rounded-3xl border-border/30 bg-card/80 p-5 shadow-[0_10px_40px_-24px_rgba(112,118,255,0.45)] backdrop-blur transition hover:border-border/40 hover:bg-card/90 dark:bg-white/[0.04]",
+            getCardClassName?.({ id, label, value, secondary }, index),
+          )}
         >
           <div className="flex h-full flex-col justify-between gap-5">
             <div className="flex flex-col gap-2">

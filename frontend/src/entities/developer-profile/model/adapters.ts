@@ -15,7 +15,8 @@ import type {
   DeveloperHourlyPatternDatum,
 } from "./types"
 
-const WEEKDAY_LABELS = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"] as const
+const WEEKDAY_LABELS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"] as const
+const toMondayFirstOrder = (weekday: number) => (weekday + 6) % 7
 
 const toDailyActivity = (
   point: DeveloperProfileSummaryDto["series"]["commits_daily"][number],
@@ -38,7 +39,7 @@ const toWeekdayPattern = (
   point: DeveloperProfileSummaryDto["series"]["by_weekday"][number],
 ): DeveloperWeekdayPatternDatum => ({
   weekday: point.weekday,
-  label: WEEKDAY_LABELS[point.weekday] ?? String(point.weekday),
+  label: WEEKDAY_LABELS[toMondayFirstOrder(point.weekday)] ?? String(point.weekday),
   commits: point.commits,
   sharePct: point.share_pct,
 })
@@ -106,7 +107,11 @@ export const toDeveloperProfileSummary = (
   },
   daily: dto.series.commits_daily.map(toDailyActivity),
   hourly: dto.series.by_hour.map(toHourlyPattern),
-  weekday: dto.series.by_weekday.map(toWeekdayPattern),
+  weekday: [...dto.series.by_weekday]
+    .sort(
+      (a, b) => toMondayFirstOrder(a.weekday) - toMondayFirstOrder(b.weekday),
+    )
+    .map(toWeekdayPattern),
   sizeHistogram: (dto.series.size_hist ?? dto.size_hist ?? []).map(
     toSizeBucket,
   ),

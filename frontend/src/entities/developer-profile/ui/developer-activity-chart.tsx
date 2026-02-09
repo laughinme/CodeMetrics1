@@ -3,6 +3,7 @@
 import { useId } from "react"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/shared/lib/utils"
 import {
   Card,
@@ -35,6 +36,7 @@ export function DeveloperActivityChart({
   data,
   className,
 }: DeveloperActivityChartProps) {
+  const isMobile = useIsMobile()
   const gradient = useId()
   const gradientId = `${gradient.replace(/:/g, "")}-developer-activity`
 
@@ -53,11 +55,16 @@ export function DeveloperActivityChart({
       <CardContent className="px-2 pb-6 pt-2 sm:px-6 sm:pt-4">
         <ChartContainer
           config={activityChartConfig}
-          className="aspect-auto h-[320px] w-full"
+          className="aspect-auto h-[220px] w-full sm:h-[320px]"
         >
           <AreaChart
             data={data}
-            margin={{ top: 16, right: 16, left: 0, bottom: 0 }}
+            margin={{
+              top: 12,
+              right: isMobile ? 2 : 16,
+              left: isMobile ? 0 : 0,
+              bottom: 0,
+            }}
           >
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -75,8 +82,8 @@ export function DeveloperActivityChart({
               dataKey="date"
               axisLine={false}
               tickLine={false}
-              tickMargin={12}
-              minTickGap={24}
+              tickMargin={isMobile ? 8 : 12}
+              minTickGap={isMobile ? 44 : 24}
               tickFormatter={(value) => {
                 const date = new Date(value as string)
                 return date.toLocaleDateString("ru-RU", {
@@ -84,15 +91,22 @@ export function DeveloperActivityChart({
                   month: "2-digit",
                 })
               }}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 12 }}
+              tick={{
+                fill: "rgba(226,232,240,0.65)",
+                fontSize: isMobile ? 10 : 12,
+              }}
             />
             <YAxis
               dataKey="commits"
               axisLine={false}
               tickLine={false}
-              tickMargin={12}
+              hide={isMobile}
+              tickMargin={isMobile ? 8 : 12}
               allowDecimals={false}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 12 }}
+              tick={{
+                fill: "rgba(226,232,240,0.65)",
+                fontSize: isMobile ? 10 : 12,
+              }}
             />
             <ChartTooltip
               cursor={{ stroke: "rgba(129,140,248,0.35)", strokeWidth: 1 }}
@@ -120,7 +134,7 @@ export function DeveloperActivityChart({
               stroke="rgba(129,140,248,0.85)"
               strokeWidth={2}
               fill={`url(#${gradientId})`}
-              activeDot={{ r: 5 }}
+              activeDot={{ r: isMobile ? 4 : 5 }}
             />
           </AreaChart>
         </ChartContainer>

@@ -141,7 +141,15 @@ export default function DashboardPage() {
       return <DashboardKpiEmpty />
     }
 
-    return <SectionCards cards={kpiCards} />
+    return (
+      <SectionCards
+        cards={kpiCards}
+        className="grid-cols-2"
+        getCardClassName={(_card, index) =>
+          index === 0 ? "col-span-2 sm:col-span-1" : undefined
+        }
+      />
+    )
   }
 
   return (
@@ -169,7 +177,7 @@ export default function DashboardPage() {
                 }
               }}
             >
-              <SelectTrigger className="h-10 min-w-[200px] justify-start gap-2 rounded-full border-border/20 bg-muted/40 px-4 text-sm font-medium text-foreground/90 shadow-sm backdrop-blur hover:bg-muted/60 focus-visible:ring-0 focus-visible:ring-offset-0">
+              <SelectTrigger className="h-10 w-full min-w-0 justify-start gap-2 rounded-full border-border/20 bg-muted/40 px-4 text-sm font-medium text-foreground/90 shadow-sm backdrop-blur hover:bg-muted/60 sm:w-[200px] focus-visible:ring-0 focus-visible:ring-offset-0">
                 <GitBranch className="h-4 w-4 text-muted-foreground" />
                 <SelectValue
                   placeholder={
@@ -229,11 +237,14 @@ export default function DashboardPage() {
 
 function DashboardKpiSkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-3 px-4 lg:px-6 @lg/main:grid-cols-2 @2xl/main:grid-cols-3 @4xl/main:grid-cols-4 @5xl/main:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 px-4 lg:px-6 @lg/main:grid-cols-2 @2xl/main:grid-cols-3 @4xl/main:grid-cols-4 @5xl/main:grid-cols-5">
       {Array.from({ length: 5 }).map((_, index) => (
         <Card
           key={index}
-          className="rounded-3xl border-border/30 bg-card/80 p-5 shadow-[0_10px_40px_-24px_rgba(112,118,255,0.45)] backdrop-blur"
+          className={
+            "rounded-3xl border-border/30 bg-card/80 p-5 shadow-[0_10px_40px_-24px_rgba(112,118,255,0.45)] backdrop-blur" +
+            (index === 0 ? " col-span-2 sm:col-span-1" : "")
+          }
         >
           <div className="flex h-full flex-col gap-4">
             <Skeleton className="h-4 w-32 rounded-full bg-muted/40" />

@@ -376,7 +376,7 @@ function ChartsSkeleton() {
     <>
       <Card className="rounded-3xl border-border/30 bg-card/80 p-6">
         <Skeleton className="h-5 w-40 rounded-md bg-muted/30" />
-        <Skeleton className="mt-4 h-60 w-full rounded-2xl bg-muted/15" />
+        <Skeleton className="mt-4 h-[220px] w-full rounded-2xl bg-muted/15 sm:h-60" />
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
         {Array.from({ length: 2 }).map((_, index) => (
@@ -385,7 +385,7 @@ function ChartsSkeleton() {
             className="rounded-3xl border-border/30 bg-card/80 p-6"
           >
             <Skeleton className="h-5 w-36 rounded-md bg-muted/30" />
-            <Skeleton className="mt-4 h-52 w-full rounded-2xl bg-muted/15" />
+            <Skeleton className="mt-4 h-[200px] w-full rounded-2xl bg-muted/15 sm:h-52" />
           </Card>
         ))}
       </div>

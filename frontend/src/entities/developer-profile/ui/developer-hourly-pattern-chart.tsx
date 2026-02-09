@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/shared/lib/utils"
 import {
   Card,
@@ -40,6 +41,7 @@ export function DeveloperHourlyPatternChart({
   data,
   className,
 }: DeveloperHourlyPatternChartProps) {
+  const isMobile = useIsMobile()
   const yAxisMax = useMemo(() => {
     const maxShare = data.reduce(
       (max, item) => Math.max(max, item.sharePct ?? 0),
@@ -67,11 +69,16 @@ export function DeveloperHourlyPatternChart({
       <CardContent className="px-2 pb-5 pt-2 sm:px-4 sm:pt-4">
         <ChartContainer
           config={hourlyChartConfig}
-          className="aspect-auto h-[260px] w-full"
+          className="aspect-auto h-[200px] w-full sm:h-[260px]"
         >
           <BarChart
             data={data}
-            margin={{ top: 16, right: 4, left: -16, bottom: 4 }}
+            margin={{
+              top: 12,
+              right: isMobile ? 2 : 4,
+              left: isMobile ? 2 : -8,
+              bottom: 4,
+            }}
           >
             <CartesianGrid
               strokeDasharray="4 8"
@@ -82,20 +89,25 @@ export function DeveloperHourlyPatternChart({
               dataKey="hour"
               axisLine={false}
               tickLine={false}
-              tickMargin={8}
+              tickMargin={isMobile ? 6 : 8}
               tickFormatter={(value) => `${value}`}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 11 }}
+              padding={{
+                left: isMobile ? 8 : 0,
+                right: isMobile ? 6 : 0,
+              }}
+              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: isMobile ? 10 : 11 }}
             />
             <YAxis
               axisLine={false}
               tickLine={false}
-              tickMargin={8}
+              hide={isMobile}
+              tickMargin={isMobile ? 6 : 8}
               tickFormatter={(value: number) =>
                 `${percentFormatter.format(value)}%`
               }
               allowDecimals
               domain={[0, yAxisMax]}
-              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: 11 }}
+              tick={{ fill: "rgba(226,232,240,0.65)", fontSize: isMobile ? 10 : 11 }}
             />
             <ChartTooltip
               cursor={{ fill: "rgba(34,197,94,0.12)" }}
@@ -135,7 +147,7 @@ export function DeveloperHourlyPatternChart({
               dataKey="sharePct"
               fill="url(#developer-hour-gradient)"
               radius={[6, 6, 0, 0]}
-              barSize={20}
+              barSize={isMobile ? 14 : 20}
             />
             <defs>
               <linearGradient
