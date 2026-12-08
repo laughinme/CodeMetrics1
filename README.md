@@ -1,96 +1,39 @@
-# CodeMetrics — analytics platform for dev teams (SferaCode)
+# CodeMetrics
 
-![React](https://img.shields.io/badge/React-19-000000?logo=react)
-![Vite](https://img.shields.io/badge/Vite-7-000000?logo=vite)
-![FastAPI](https://img.shields.io/badge/FastAPI-Backend-000000?logo=fastapi)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-DB-000000?logo=postgresql)
-![Redis](https://img.shields.io/badge/Redis-Cache-000000?logo=redis)
-![Docker](https://img.shields.io/badge/Docker-Compose-000000?logo=docker)
+Дашборд для анализа работы команд разработки по данным SferaCode. В одном месте видны репозитории, активность авторов и динамика по периодам.
 
-🥈 **2 место на хакатоне Т1 (Новосибирск)**  
-💰 **Приз: 130 000 ₽**  
-⏱️ Сделали вдвоём **за 2 дня**
+**Второе место на хакатоне Т1 в Новосибирске, 2025.**
 
----
+[Открыть стенд](https://codemetrics.prooood.ru/) · [Код версии стенда](https://github.com/laughinme/CodeMetrics-Nest)
 
-## 🧠 О проекте
+Этот репозиторий содержит конкурсную реализацию на Python и FastAPI. На стенде работает более поздняя версия с NestJS и GraphQL.
 
-**CodeMetrics** — платформа, которая визуализирует метрики по **репозиториям**, **разработчикам** и активности команды.  
-Данные тянем из **SferaCode**, приводим к удобному виду и показываем в виде дашбордов/сводок.
+## Что внутри
 
-Идея простая: открыть и быстро понять *что происходит в проектах* — без ручного копания в репах и бесконечных табличек.
+- Дашборды по проектам, репозиториям и разработчикам. Можно перейти от сводки к конкретному автору или периоду.
+- Импорт из SferaCode. Бэкенд синхронизирует данные репозиториев и сохраняет их в PostgreSQL.
+- Агрегация метрик и кеширование ответов в Redis. Интерфейс получает готовые показатели через API.
 
----
+```mermaid
+flowchart LR
+    SCM[SferaCode] --> Sync[Синхронизация]
+    Sync --> DB[(PostgreSQL)]
+    DB --> Agg[Агрегация]
+    Agg --> API[FastAPI]
+    Cache[(Redis)] <--> API
+    API --> UI[React]
+```
 
-## ✨ Что умеет
+## Где читать код
 
-- 📊 Дашборды по репозиториям и людям
-- 👤 Профили разработчиков с метриками и динамикой
-- 🗂️ Разрезы по проектам / репам / периодам
-- ⚡ Кэш и ускорение запросов, чтобы интерфейс не “умирал” на объёмах
-- 🧩 Отдельный backend-слой для сбора/агрегации данных из SferaCode
+| Часть | Файл или каталог |
+| --- | --- |
+| Синхронизация репозиториев | [sync.py](backend/src/service/api_service/sync.py) |
+| Агрегация и кеш | [service.py](backend/src/service/aggregated_metrics/service.py) |
+| HTTP API | [backend/src/api/v1](backend/src/api/v1) |
+| Интерфейс | [frontend](frontend) |
+| Развертывание | [Docker Compose](docker-compose.yml), [конфигурация Nginx](nginx) |
 
----
+Для локальной установки конкурсной версии начните с [шаблона переменных](backend/.env.example) и [Compose](docker-compose.yml). Понадобятся PostgreSQL, Redis и ключи для подписи JWT. Доступ к SferaCode нужен для загрузки собственных данных.
 
-## 🏗️ Архитектура
-
-Проект специально держали простым и быстрым в разработке (хакатон всё-таки), но так, чтобы можно было спокойно дорастить до “продового” уровня:
-
-- **Frontend**: SPA на React + Vite
-- **Backend**: API на FastAPI
-- **Storage**: PostgreSQL (основные данные) + Redis (кэш/быстрые ответы)
-- **Nginx**: реверс-прокси / единая точка входа
-- **Docker Compose**: поднимается одной командой
-
----
-
-## ⚙️ Технологии
-
-### Frontend
-- **TypeScript**
-- **React 19**
-- **Vite 7**
-- **TailwindCSS**
-
-### Backend
-- **Python**
-- **FastAPI**
-- **PostgreSQL**
-- **Redis**
-
-### Infra / DevOps
-- **Docker / Docker Compose**
-- **Nginx**
-- **Fly.io** (деплой бэкенда)
-
----
-
-## 🌐 Live / API
-
-- **Backend https://codemetrics.fly.dev/ 
-- **Swagger:** https://codemetrics.fly.dev/docs
-- **Frontend:** https://code-metrics-psi.vercel.app/
----
-📁 Структура репозитория
-frontend/    # React 19 + Vite 7 + Tailwind
-backend/     # FastAPI + PostgreSQL + Redis
-nginx/       # конфиг реверс-прокси
-
-🔍 Key Engineering Decisions (коротко)
-
-Делали упор на понятную агрегацию метрик, чтобы можно было расширять без боли
-
-Вынесли интеграцию со SferaCode в backend, чтобы фронт оставался “тонким”
-
-Добавили кэширование, чтобы UI не зависел от “тяжёлых” запросов
-
-Собрали всё в docker-compose, чтобы любой человек мог поднять проект за минуту
-
-🏆 Хакатон
-
-Проект сделан в рамках хакатона Т1 (Новосибирск).
-Формат: 2 человека, 2 дня, максимум результата.
-
-👤 Авторы
-
-Сделали вдвоём: frontend + backend.
+Проект сделали вдвоем: [Марк Рублевский](https://github.com/laughinme) и [Степан Васильев](https://github.com/luhgeek1).
